@@ -4,6 +4,7 @@ import { siteBadge } from './favicon.js';
 const sections = [...document.querySelectorAll('[role="tab"]')];
 const tabsStatus = document.querySelector('#tabs-status');
 const tabsResults = document.querySelector('#tab-results');
+const audioError = document.querySelector('#tab-audio-error');
 const permission = { permissions: ['history'] };
 const permissionCard = document.querySelector('#history-permission');
 const allowHistory = document.querySelector('#allow-history');
@@ -18,6 +19,7 @@ const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 let tabsRequest = 0;
 let tabsRefresh;
 let historyRequest = 0;
+const pendingAudio = new Set();
 
 const today = new Date();
 const dateParts = [today.getFullYear(), today.getMonth() + 1, today.getDate()];
@@ -80,7 +82,7 @@ function entryFor({ title, url, faviconUrl, useOrigin, detail, current, open, on
   return item;
 }
 
-function tabEntry(tab, activeWindow, status) {
+function tabEntry(tab, activeWindow) {
   const current = tab.active && tab.windowId === activeWindow.id;
   const url = tab.url || tab.pendingUrl;
   const item = entryFor({
@@ -94,17 +96,55 @@ function tabEntry(tab, activeWindow, status) {
       const selected = await chrome.tabs.update(tab.id, { active: true });
       await chrome.windows.update(selected.windowId, { focused: true });
     },
-    onError: () => { status.textContent = 'This tab is no longer available.'; },
+    onError: () => { tabsStatus.textContent = 'This tab is no longer available.'; },
   });
   item.dataset.tabId = tab.id;
+  if (Number.isInteger(tab.id) && tab.id >= 0 && tab.incognito === activeWindow.incognito &&
+      (tab.audible || tab.mutedInfo?.muted)) {
+    item.className = 'audio-row';
+    item.append(audioButton(tab));
+  }
   return item;
 }
 
-function replaceTabResults(results, fragment) {
+function audioButton(tab) {
+  const muted = Boolean(tab.mutedInfo?.muted);
+  const action = muted ? 'Unmute' : 'Mute';
+  const button = element('button', 'audio-action', action);
+  button.type = 'button';
+  button.setAttribute('aria-label', `${action} ${tab.title || tab.url || 'tab'}`);
+  button.setAttribute('aria-disabled', String(pendingAudio.has(tab.id)));
+  button.addEventListener('click', async () => {
+    if (pendingAudio.has(tab.id)) return;
+    pendingAudio.add(tab.id);
+    button.setAttribute('aria-disabled', 'true');
+    audioError.hidden = true;
+    try {
+      await chrome.tabs.update(tab.id, { muted: !muted });
+    } catch {
+      audioError.textContent = `Couldn’t ${action.toLowerCase()} this tab.`;
+      audioError.hidden = false;
+    } finally {
+      pendingAudio.delete(tab.id);
+      button.setAttribute('aria-disabled', 'false');
+      scheduleTabsRefresh();
+    }
+  });
+  return button;
+}
+
+function replaceTabResults(fragment) {
   const focus = document.activeElement;
-  const focusedTab = document.hasFocus() && results.contains(focus) && focus.closest('[data-tab-id]')?.dataset.tabId;
-  results.replaceChildren(fragment);
-  if (focusedTab) results.querySelector(`[data-tab-id="${focusedTab}"] .entry`)?.focus({ preventScroll: true });
+  const focusedTab = document.hasFocus() && tabsResults.contains(focus)
+    ? focus.closest('[data-tab-id]')?.dataset.tabId : null;
+  const fromAudio = focus?.classList.contains('audio-action');
+  tabsResults.replaceChildren(fragment);
+  if (focusedTab) {
+    const row = tabsResults.querySelector(`[data-tab-id="${focusedTab}"]`);
+    const target = (fromAudio && row?.querySelector('.audio-action')) ||
+      row?.querySelector('.entry') || document.querySelector('#tabs-tab');
+    target.focus({ preventScroll: true });
+  }
 }
 
 async function showTabs() {
@@ -127,11 +167,11 @@ async function showTabs() {
       const heading = groupHeading('h2', site || 'Other tabs', siteTabs.length, 'tab');
       const list = document.createElement('ul');
       list.setAttribute('role', 'list');
-      for (const tab of siteTabs) list.append(tabEntry(tab, activeWindow, tabsStatus));
+      for (const tab of siteTabs) list.append(tabEntry(tab, activeWindow));
       fragment.append(heading, list);
     }
 
-    replaceTabResults(tabsResults, fragment);
+    replaceTabResults(fragment);
     const windows = new Set(tabs.map(tab => tab.windowId)).size;
     tabsStatus.textContent = tabs.length
       ? `${count(tabs.length, 'open tab')} across ${count(windows, 'window')}`
@@ -279,8 +319,8 @@ chrome.tabs.onCreated.addListener(scheduleTabsRefresh);
 chrome.tabs.onRemoved.addListener(scheduleTabsRefresh);
 chrome.tabs.onActivated.addListener(scheduleTabsRefresh);
 chrome.tabs.onAttached.addListener(scheduleTabsRefresh);
-chrome.tabs.onUpdated.addListener((_id, { title, url, favIconUrl, groupId }) => {
-  if (title !== undefined || url !== undefined || favIconUrl !== undefined || groupId !== undefined) {
+chrome.tabs.onUpdated.addListener((_id, { title, url, favIconUrl, groupId, audible, mutedInfo }) => {
+  if ([title, url, favIconUrl, groupId, audible, mutedInfo].some(value => value !== undefined)) {
     scheduleTabsRefresh();
   }
 });

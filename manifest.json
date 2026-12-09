@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tabs by Site",
-  "version": "1.15.0",
+  "version": "1.16.2",
   "description": "Browse open tabs by site, save workspaces, and view browsing history in the Chrome side panel.",
   "minimum_chrome_version": "114",
   "permissions": ["tabs", "storage", "sidePanel", "favicon"],

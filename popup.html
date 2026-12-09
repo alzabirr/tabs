@@ -12,9 +12,9 @@
 <body>
   <header>
     <div class="sections" role="tablist" aria-label="Browser activity">
-      <button type="button" role="tab" id="tabs-tab" aria-controls="tabs-panel" aria-selected="true">Tabs</button>
-      <button type="button" role="tab" id="workspaces-tab" aria-controls="workspaces-panel" aria-selected="false" tabindex="-1">Workspaces</button>
-      <button type="button" role="tab" id="history-tab" aria-controls="history-panel" aria-selected="false" tabindex="-1">History</button>
+      <button type="button" role="tab" id="tabs-tab" aria-controls="tabs-panel" aria-selected="true"><span>Tabs</span></button>
+      <button type="button" role="tab" id="workspaces-tab" aria-controls="workspaces-panel" aria-selected="false" tabindex="-1"><span>Workspaces</span></button>
+      <button type="button" role="tab" id="history-tab" aria-controls="history-panel" aria-selected="false" tabindex="-1"><span>History</span></button>
     </div>
     <button class="icon-button" id="settings-button" type="button" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -26,6 +26,7 @@
   <main>
     <section id="tabs-panel" role="tabpanel" aria-labelledby="tabs-tab" tabindex="0">
       <p class="summary" id="tabs-status" role="status">Loading open tabs…</p>
+      <p class="error" id="tab-audio-error" role="status" hidden></p>
       <div class="results" id="tab-results"></div>
     </section>
     <section id="workspaces-panel" role="tabpanel" aria-labelledby="workspaces-tab" tabindex="0" hidden>
@@ -119,6 +120,11 @@
         <input type="radio" name="theme" value="pop">
         <span>Pop</span>
         <span class="theme-swatch" data-swatch="pop" aria-hidden="true"></span>
+      </label>
+      <label class="theme-option">
+        <input type="radio" name="theme" value="pastel">
+        <span>Pastel</span>
+        <span class="theme-swatch" data-swatch="pastel" aria-hidden="true"></span>
       </label>
       <label class="theme-option">
         <input type="radio" name="theme" value="night">
