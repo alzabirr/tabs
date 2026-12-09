@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tabs by Site</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+  <script type="module" src="settings.js"></script>
+  <script type="module" src="workspaces.js"></script>
+</head>
+<body>
+  <header>
+    <div class="sections" role="tablist" aria-label="Browser activity">
+      <button type="button" role="tab" id="tabs-tab" aria-controls="tabs-panel" aria-selected="true">Tabs</button>
+      <button type="button" role="tab" id="workspaces-tab" aria-controls="workspaces-panel" aria-selected="false" tabindex="-1">Workspaces</button>
+      <button type="button" role="tab" id="history-tab" aria-controls="history-panel" aria-selected="false" tabindex="-1">History</button>
+    </div>
+    <button class="icon-button" id="settings-button" type="button" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9.8 3.5h4.4l.5 2.2 1.6.9 2.2-.7 2.2 3.8-1.7 1.5v1.6l1.7 1.5-2.2 3.8-2.2-.7-1.6.9-.5 2.2H9.8l-.5-2.2-1.6-.9-2.2.7-2.2-3.8L5 12.8v-1.6L3.3 9.7l2.2-3.8 2.2.7 1.6-.9.5-2.2Z"/>
+        <circle cx="12" cy="12" r="3"/>
+      </svg>
+    </button>
+  </header>
+  <main>
+    <section id="tabs-panel" role="tabpanel" aria-labelledby="tabs-tab" tabindex="0">
+      <p class="summary" id="tabs-status" role="status">Loading open tabs…</p>
+      <div class="results" id="tab-results"></div>
+    </section>
+    <section id="workspaces-panel" role="tabpanel" aria-labelledby="workspaces-tab" tabindex="0" hidden>
+      <div class="workspace-toolbar">
+        <p id="workspaces-status" role="status">Loading workspaces…</p>
+        <button class="primary" id="new-workspace" type="button" aria-haspopup="dialog" aria-controls="workspace-editor">New workspace</button>
+      </div>
+      <div class="results">
+        <ul id="workspace-list" role="list"></ul>
+      </div>
+    </section>
+    <section id="history-panel" role="tabpanel" aria-labelledby="history-tab" tabindex="0" hidden>
+      <div class="permission" id="history-permission" hidden>
+        <h2>Show browsing history</h2>
+        <p>Allow access to Chrome history to see which pages you visited and when.</p>
+        <button class="primary" type="button" id="allow-history">Allow history access</button>
+      </div>
+      <div class="history-controls" id="history-controls" hidden>
+        <div>
+          <h2 id="history-day">Today</h2>
+          <p id="history-status" role="status"></p>
+        </div>
+        <input id="history-date" type="date" aria-label="Choose a history date" required>
+      </div>
+      <p class="error" id="history-error" role="status" hidden></p>
+      <div class="results" id="history-results"></div>
+    </section>
+  </main>
+  <dialog id="workspace-editor" aria-labelledby="workspace-editor-title">
+    <form id="workspace-form">
+      <h2 id="workspace-editor-title">New workspace</h2>
+      <div class="workspace-fields">
+        <label for="workspace-name">Name</label>
+        <input id="workspace-name" type="text" maxlength="80" placeholder="Workspace 1" required autofocus>
+        <details id="workspace-picker">
+          <summary>Choose open tabs</summary>
+          <div id="workspace-tab-choices"></div>
+        </details>
+        <label for="workspace-links">Links <span>One per line</span></label>
+        <textarea id="workspace-links" rows="4" placeholder="https://github.com/"></textarea>
+        <div class="workspace-site-icons" id="workspace-link-preview" aria-hidden="true" hidden></div>
+        <p class="error" id="workspace-error" role="status" hidden></p>
+      </div>
+      <div class="workspace-editor-actions">
+        <button class="workspace-danger" id="delete-workspace" type="button" aria-haspopup="dialog" hidden>Delete</button>
+        <button class="workspace-secondary" id="cancel-workspace" type="button">Cancel</button>
+        <button class="primary" id="save-workspace" type="submit">Save workspace</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="workspace-delete" aria-labelledby="workspace-delete-title" aria-describedby="workspace-delete-message">
+    <form id="workspace-delete-form">
+      <h2 id="workspace-delete-title">Delete workspace?</h2>
+      <p id="workspace-delete-message"></p>
+      <p class="error" id="workspace-delete-error" role="status" hidden>Couldn’t delete this workspace.</p>
+      <div class="workspace-editor-actions">
+        <button class="workspace-secondary" id="cancel-delete-workspace" type="button" autofocus>Cancel</button>
+        <button class="workspace-danger" id="confirm-delete-workspace" type="submit">Delete workspace</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="settings-heading">
+      <h2 id="settings-title">Settings</h2>
+      <form method="dialog">
+        <button class="icon-button" type="submit" aria-label="Close settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18"/>
+          </svg>
+        </button>
+      </form>
+    </div>
+    <fieldset class="theme-options">
+      <legend>Theme</legend>
+      <label class="theme-option">
+        <input type="radio" name="theme" value="signal" checked>
+        <span>Signal</span>
+        <span class="theme-swatch" data-swatch="signal" aria-hidden="true"></span>
+      </label>
+      <label class="theme-option">
+        <input type="radio" name="theme" value="americana">
+        <span>Americana</span>
+        <span class="theme-swatch" data-swatch="americana" aria-hidden="true"></span>
+      </label>
+      <label class="theme-option">
+        <input type="radio" name="theme" value="red">
+        <span>Red</span>
+        <span class="theme-swatch" data-swatch="red" aria-hidden="true"></span>
+      </label>
+      <label class="theme-option">
+        <input type="radio" name="theme" value="pop">
+        <span>Pop</span>
+        <span class="theme-swatch" data-swatch="pop" aria-hidden="true"></span>
+      </label>
+      <label class="theme-option">
+        <input type="radio" name="theme" value="night">
+        <span>Night</span>
+        <span class="theme-swatch" data-swatch="night" aria-hidden="true"></span>
+      </label>
+      <label class="theme-option">
+        <input type="radio" name="theme" value="gravity">
+        <span>Gravity</span>
+        <span class="theme-swatch" data-swatch="gravity" aria-hidden="true"></span>
+      </label>
+    </fieldset>
+    <p class="error" id="theme-error" role="status" hidden>Couldn’t save your theme. Try again.</p>
+  </dialog>
+</body>
+</html>
