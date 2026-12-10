@@ -3,11 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tabs by Site</title>
+  <title>Bino Tabs</title>
   <link rel="stylesheet" href="popup.css">
   <script type="module" src="popup.js"></script>
   <script type="module" src="settings.js"></script>
-  <script type="module" src="workspaces.js"></script>
 </head>
 <body>
   <header>
@@ -27,6 +26,7 @@
     <section id="tabs-panel" role="tabpanel" aria-labelledby="tabs-tab" tabindex="0">
       <p class="summary" id="tabs-status" role="status">Loading open tabs…</p>
       <p class="error" id="tab-audio-error" role="status" hidden></p>
+      <p class="summary" id="tab-workspace-status" role="status" hidden></p>
       <div class="results" id="tab-results"></div>
     </section>
     <section id="workspaces-panel" role="tabpanel" aria-labelledby="workspaces-tab" tabindex="0" hidden>
@@ -55,6 +55,22 @@
       <div class="results" id="history-results"></div>
     </section>
   </main>
+  <dialog class="workspace-dialog" id="add-to-workspace" aria-labelledby="add-to-workspace-title">
+    <form class="workspace-dialog-form" id="add-to-workspace-form">
+      <h2 id="add-to-workspace-title">Add to workspace</h2>
+      <div class="workspace-fields">
+        <p class="workspace-tab-preview" id="add-to-workspace-tab"></p>
+        <label for="workspace-destination">Workspace</label>
+        <select class="workspace-text-field" id="workspace-destination" required></select>
+        <p id="add-to-workspace-status" role="status" hidden></p>
+      </div>
+      <div class="workspace-editor-actions">
+        <button class="workspace-secondary" id="add-to-new-workspace" type="button">New workspace</button>
+        <button class="workspace-secondary" id="cancel-add-to-workspace" type="button" autofocus>Cancel</button>
+        <button class="primary" id="confirm-add-to-workspace" type="submit">Add tab</button>
+      </div>
+    </form>
+  </dialog>
   <dialog class="workspace-dialog" id="workspace-editor" aria-labelledby="workspace-editor-title">
     <form class="workspace-dialog-form" id="workspace-form">
       <h2 id="workspace-editor-title">New workspace</h2>

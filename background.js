@@ -80,7 +80,7 @@ function scheduleArrangement(windowId) {
       await new Promise(resolve => setTimeout(resolve, 200));
       await arrangeTabs(windowId);
     }
-  }).catch(error => console.warn('Tabs by Site could not arrange tabs.', error));
+  }).catch(error => console.warn('Bino Tabs could not arrange tabs.', error));
 }
 
 async function arrangeOpenWindows() {
@@ -90,7 +90,7 @@ async function arrangeOpenWindows() {
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
-    .catch(error => console.warn('Tabs by Site could not configure the side panel.', error));
+    .catch(error => console.warn('Bino Tabs could not configure the side panel.', error));
   arrangeOpenWindows();
 });
 chrome.runtime.onStartup.addListener(arrangeOpenWindows);

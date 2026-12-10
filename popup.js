@@ -1,5 +1,6 @@
 import { siteFor } from './sites.js';
 import { siteBadge } from './favicon.js';
+import { chooseWorkspace, webUrl } from './workspaces.js';
 
 const sections = [...document.querySelectorAll('[role="tab"]')];
 const tabsStatus = document.querySelector('#tabs-status');
@@ -99,10 +100,26 @@ function tabEntry(tab, activeWindow) {
     onError: () => { tabsStatus.textContent = 'This tab is no longer available.'; },
   });
   item.dataset.tabId = tab.id;
+  const actions = element('div', 'tab-actions');
   if (Number.isInteger(tab.id) && tab.id >= 0 && tab.incognito === activeWindow.incognito &&
       (tab.audible || tab.mutedInfo?.muted)) {
-    item.className = 'audio-row';
-    item.append(audioButton(tab));
+    actions.append(audioButton(tab));
+  }
+  const workspaceUrl = !tab.incognito && !activeWindow.incognito && webUrl(tab.pendingUrl || tab.url);
+  if (workspaceUrl) {
+    const title = tab.title || workspaceUrl;
+    const add = element('button', 'tab-action add-tab-to-workspace', '+');
+    add.type = 'button';
+    add.title = 'Add to workspace';
+    add.setAttribute('aria-label', `Add to workspace: ${title}`);
+    add.setAttribute('aria-haspopup', 'dialog');
+    add.setAttribute('aria-controls', 'add-to-workspace');
+    add.addEventListener('click', () => chooseWorkspace({ url: workspaceUrl, title }, tab.id));
+    actions.append(add);
+  }
+  if (actions.childElementCount) {
+    item.className = 'tab-row';
+    item.append(actions);
   }
   return item;
 }
@@ -110,7 +127,7 @@ function tabEntry(tab, activeWindow) {
 function audioButton(tab) {
   const muted = Boolean(tab.mutedInfo?.muted);
   const action = muted ? 'Unmute' : 'Mute';
-  const button = element('button', 'audio-action', action);
+  const button = element('button', 'tab-action audio-action', action);
   button.type = 'button';
   button.setAttribute('aria-label', `${action} ${tab.title || tab.url || 'tab'}`);
   button.setAttribute('aria-disabled', String(pendingAudio.has(tab.id)));
@@ -137,12 +154,12 @@ function replaceTabResults(fragment) {
   const focus = document.activeElement;
   const focusedTab = document.hasFocus() && tabsResults.contains(focus)
     ? focus.closest('[data-tab-id]')?.dataset.tabId : null;
-  const fromAudio = focus?.classList.contains('audio-action');
+  const action = focus?.classList.contains('add-tab-to-workspace') ? '.add-tab-to-workspace'
+    : focus?.classList.contains('audio-action') ? '.audio-action' : '.entry';
   tabsResults.replaceChildren(fragment);
   if (focusedTab) {
     const row = tabsResults.querySelector(`[data-tab-id="${focusedTab}"]`);
-    const target = (fromAudio && row?.querySelector('.audio-action')) ||
-      row?.querySelector('.entry') || document.querySelector('#tabs-tab');
+    const target = row?.querySelector(action) || row?.querySelector('.entry') || document.querySelector('#tabs-tab');
     target.focus({ preventScroll: true });
   }
 }

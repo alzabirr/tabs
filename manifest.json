@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Tabs by Site",
-  "version": "1.16.2",
+  "name": "Bino Tabs",
+  "version": "1.16.6",
   "description": "Browse open tabs by site, save workspaces, and view browsing history in the Chrome side panel.",
   "minimum_chrome_version": "114",
   "permissions": ["tabs", "storage", "sidePanel", "favicon"],
@@ -13,7 +13,7 @@
     "128": "icons/128.png"
   },
   "action": {
-    "default_title": "Tabs by Site",
+    "default_title": "Bino Tabs",
     "default_icon": {
       "16": "icons/16.png",
       "32": "icons/32.png"

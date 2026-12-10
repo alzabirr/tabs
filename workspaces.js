@@ -22,14 +22,24 @@ const noteInput = document.querySelector('#workspace-note-text');
 const noteStatus = document.querySelector('#workspace-note-status');
 const saveNote = document.querySelector('#save-workspace-note');
 const cancelNote = document.querySelector('#cancel-workspace-note');
+const addDialog = document.querySelector('#add-to-workspace');
+const addForm = document.querySelector('#add-to-workspace-form');
+const destination = document.querySelector('#workspace-destination');
+const addStatus = document.querySelector('#add-to-workspace-status');
+const addResult = document.querySelector('#tab-workspace-status');
+const confirmAdd = document.querySelector('#confirm-add-to-workspace');
+const cancelAdd = document.querySelector('#cancel-add-to-workspace');
+const createFromTab = document.querySelector('#add-to-new-workspace');
 let editing;
 let deleting;
 let noteSession;
+let addSession;
+let editorSource;
 let editorRevision = 0;
 let listRevision = 0;
 let launchQueue = Promise.resolve();
 
-function webUrl(value) {
+export function webUrl(value) {
   try {
     const url = new URL(value);
     return ['https:', 'http:'].includes(url.protocol) ? url.href : null;
@@ -91,18 +101,19 @@ function tabChoice({ url, title, favIconUrl }, selected = false) {
   return label;
 }
 
-async function openEditor(workspace) {
+async function openEditor(workspace, tab) {
   editing = workspace;
+  editorSource = tab;
   const revision = ++editorRevision;
   document.querySelector('#workspace-editor-title').textContent = workspace ? 'Edit workspace' : 'New workspace';
   nameInput.value = workspace?.name ?? '';
   linksInput.value = '';
-  const saved = workspace?.links ?? [];
+  const saved = workspace?.links ?? (tab ? [tab.link] : []);
   choices.replaceChildren(...saved.map(link => tabChoice(link, true)));
   const loadStatus = make('p', '', 'Loading open tabs…');
   choices.append(loadStatus);
   showLinkPreview(true);
-  picker.open = Boolean(workspace);
+  picker.open = Boolean(workspace || tab);
   remove.hidden = !workspace;
   editorError();
   editor.showModal();
@@ -189,6 +200,64 @@ function launch(button, links) {
 
 function noteKey(workspaceId) {
   return `note:${workspaceId}`;
+}
+
+function savedWorkspaces(records) {
+  return Object.entries(records)
+    .filter(([key]) => key.startsWith(prefix))
+    .map(([id, workspace]) => ({ ...workspace, id }))
+    .sort((left, right) => left.createdAt - right.createdAt);
+}
+
+function showAddStatus(message = '', isError = false) {
+  addStatus.textContent = message;
+  addStatus.classList.toggle('error', isError);
+  addStatus.hidden = !message;
+}
+
+function reportTabAdded(name) {
+  addResult.textContent = `Added to “${name}”.`;
+  addResult.hidden = false;
+}
+
+function focusAddButton(tabId) {
+  const trigger = document.querySelector(`[data-tab-id="${CSS.escape(String(tabId))}"] .add-tab-to-workspace`);
+  (trigger ?? document.querySelector('#tabs-tab')).focus({ preventScroll: true });
+}
+
+export async function chooseWorkspace(link, tabId) {
+  const session = { link, tabId, saving: false };
+  addSession = session;
+  addResult.hidden = true;
+  document.querySelector('#add-to-workspace-tab').textContent = link.title;
+  destination.replaceChildren();
+  destination.disabled = true;
+  confirmAdd.disabled = true;
+  showAddStatus('Loading workspaces…');
+  addDialog.showModal();
+  try {
+    const workspaces = savedWorkspaces(await chrome.storage.local.get(null));
+    if (!addDialog.open || addSession !== session) return;
+    const options = workspaces.map(workspace => {
+      const exists = workspace.links.some(saved => saved.url === link.url);
+      const option = make('option', '', exists ? `${workspace.name} (already added)` : workspace.name);
+      option.value = workspace.id;
+      option.disabled = exists;
+      return option;
+    });
+    destination.append(...options);
+    const hasDestination = options.some(option => !option.disabled);
+    destination.disabled = !hasDestination;
+    confirmAdd.disabled = !hasDestination;
+    if (hasDestination) {
+      if (document.activeElement === cancelAdd) destination.focus();
+      showAddStatus();
+    } else {
+      showAddStatus(options.length ? 'This tab is already in every workspace.' : 'Create a workspace to save this tab.');
+    }
+  } catch {
+    if (addDialog.open && addSession === session) showAddStatus('Couldn’t load workspaces.', true);
+  }
 }
 
 function showNoteStatus(message = '', isError = false) {
@@ -278,10 +347,7 @@ async function refreshWorkspaces() {
   try {
     const records = await chrome.storage.local.get(null);
     if (revision !== listRevision) return;
-    const workspaces = Object.entries(records)
-      .filter(([key]) => key.startsWith(prefix))
-      .map(([key, value]) => ({ ...value, id: key }))
-      .sort((left, right) => left.createdAt - right.createdAt);
+    const workspaces = savedWorkspaces(records);
     const expanded = new Set([...list.querySelectorAll('details[open]')]
       .map(details => details.closest('li').dataset.workspaceId));
     list.replaceChildren(...workspaces.map(workspace => {
@@ -306,6 +372,53 @@ document.querySelector('#cancel-workspace').addEventListener('click', () => {
 });
 editor.addEventListener('cancel', event => {
   if (save.disabled) event.preventDefault();
+});
+editor.addEventListener('close', () => {
+  if (!editor.open && editorSource) {
+    focusAddButton(editorSource.tabId);
+    editorSource = undefined;
+  }
+});
+cancelAdd.addEventListener('click', () => addDialog.close());
+addDialog.addEventListener('cancel', event => {
+  if (addSession?.saving) event.preventDefault();
+});
+addDialog.addEventListener('close', () => {
+  if (addDialog.open || !addSession) return;
+  if (!editor.open) focusAddButton(addSession.tabId);
+  addSession = undefined;
+});
+createFromTab.addEventListener('click', () => {
+  const session = addSession;
+  addDialog.close();
+  openEditor(undefined, session);
+});
+addForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!addSession || confirmAdd.disabled || !destination.value) return;
+  const session = addSession;
+  const id = destination.value;
+  session.saving = true;
+  for (const control of [destination, confirmAdd, cancelAdd, createFromTab]) control.disabled = true;
+  showAddStatus('Adding tab…');
+  try {
+    const result = await navigator.locks.request(id, async () => {
+      const { [id]: workspace } = await chrome.storage.local.get(id);
+      if (!workspace) return 'This workspace was deleted. Choose another workspace.';
+      if (workspace.links.some(link => link.url === session.link.url)) return 'This tab is already in that workspace.';
+      await chrome.storage.local.set({ [id]: { ...workspace, links: [...workspace.links, session.link] } });
+      reportTabAdded(workspace.name);
+      return '';
+    });
+    if (result) showAddStatus(result, true);
+    else addDialog.close();
+  } catch {
+    showAddStatus('Couldn’t add this tab. Try again.', true);
+  } finally {
+    session.saving = false;
+    for (const control of [destination, confirmAdd, cancelAdd, createFromTab]) control.disabled = false;
+    if (addDialog.open) destination.focus();
+  }
 });
 cancelNote.addEventListener('click', () => noteDialog.close());
 noteDialog.addEventListener('cancel', event => {
@@ -369,7 +482,8 @@ document.querySelector('#workspace-delete-form').addEventListener('submit', asyn
   confirmDelete.disabled = true;
   deleteError.hidden = true;
   try {
-    await chrome.storage.local.remove([deleting.id, noteKey(deleting.id)]);
+    const { id } = deleting;
+    await navigator.locks.request(id, () => chrome.storage.local.remove([id, noteKey(id)]));
     deleteDialog.close();
     editor.close();
     await refreshWorkspaces();
@@ -401,11 +515,30 @@ form.addEventListener('submit', async event => {
   save.disabled = true;
   try {
     const id = editing?.id || prefix + crypto.randomUUID();
-    const createdAt = editing?.createdAt ?? Date.now();
-    await chrome.storage.local.set({ [id]: { name, createdAt, links: [...links.values()] } });
+    const saved = await navigator.locks.request(id, async () => {
+      const { [id]: workspace } = await chrome.storage.local.get(id);
+      if (editing && !workspace) return false;
+      const original = new Set(editing?.links.map(link => link.url));
+      const latest = new Set(workspace?.links.map(link => link.url));
+      for (const url of links.keys()) {
+        if (original.has(url) && !latest.has(url)) links.delete(url);
+      }
+      for (const link of workspace?.links ?? []) {
+        if (!original.has(link.url) && !links.has(link.url)) links.set(link.url, link);
+      }
+      if (!links.size) return false;
+      await chrome.storage.local.set({
+        [id]: { ...workspace, name, createdAt: workspace?.createdAt ?? Date.now(), links: [...links.values()] },
+      });
+      return true;
+    });
+    if (!saved) return editorError('This workspace changed. Reopen the editor to see the latest links.');
+    if (editorSource && links.has(editorSource.link.url)) reportTabAdded(name);
     editor.close();
     await refreshWorkspaces();
-    list.querySelector(`[data-workspace-id="${id}"] summary`)?.focus({ preventScroll: true });
+    if (!document.querySelector('#workspaces-panel').hidden) {
+      list.querySelector(`[data-workspace-id="${id}"] summary`)?.focus({ preventScroll: true });
+    }
   } catch {
     editorError('Couldn’t save this workspace.');
   } finally {
