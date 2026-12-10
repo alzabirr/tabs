@@ -55,8 +55,8 @@
       <div class="results" id="history-results"></div>
     </section>
   </main>
-  <dialog id="workspace-editor" aria-labelledby="workspace-editor-title">
-    <form id="workspace-form">
+  <dialog class="workspace-dialog" id="workspace-editor" aria-labelledby="workspace-editor-title">
+    <form class="workspace-dialog-form" id="workspace-form">
       <h2 id="workspace-editor-title">New workspace</h2>
       <div class="workspace-fields">
         <label for="workspace-name">Name</label>
@@ -74,6 +74,20 @@
         <button class="workspace-danger" id="delete-workspace" type="button" aria-haspopup="dialog" hidden>Delete</button>
         <button class="workspace-secondary" id="cancel-workspace" type="button">Cancel</button>
         <button class="primary" id="save-workspace" type="submit">Save workspace</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="workspace-dialog" id="workspace-note" aria-labelledby="workspace-note-title">
+    <form class="workspace-dialog-form" id="workspace-note-form">
+      <h2 id="workspace-note-title">Workspace note</h2>
+      <div class="workspace-fields">
+        <label for="workspace-note-text">Note</label>
+        <textarea class="workspace-text-field" id="workspace-note-text" rows="6"></textarea>
+        <p id="workspace-note-status" role="status" hidden></p>
+      </div>
+      <div class="workspace-editor-actions">
+        <button class="workspace-secondary" id="cancel-workspace-note" type="button">Cancel</button>
+        <button class="primary" id="save-workspace-note" type="submit">Save note</button>
       </div>
     </form>
   </dialog>

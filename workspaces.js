@@ -16,8 +16,15 @@ const remove = document.querySelector('#delete-workspace');
 const deleteDialog = document.querySelector('#workspace-delete');
 const confirmDelete = document.querySelector('#confirm-delete-workspace');
 const deleteError = document.querySelector('#workspace-delete-error');
+const noteDialog = document.querySelector('#workspace-note');
+const noteForm = document.querySelector('#workspace-note-form');
+const noteInput = document.querySelector('#workspace-note-text');
+const noteStatus = document.querySelector('#workspace-note-status');
+const saveNote = document.querySelector('#save-workspace-note');
+const cancelNote = document.querySelector('#cancel-workspace-note');
 let editing;
 let deleting;
+let noteSession;
 let editorRevision = 0;
 let listRevision = 0;
 let launchQueue = Promise.resolve();
@@ -180,6 +187,43 @@ function launch(button, links) {
   });
 }
 
+function noteKey(workspaceId) {
+  return `note:${workspaceId}`;
+}
+
+function showNoteStatus(message = '', isError = false) {
+  noteStatus.textContent = message;
+  noteStatus.classList.toggle('error', isError);
+  noteStatus.hidden = !message;
+}
+
+async function openNote(workspace) {
+  const session = { id: workspace.id, saving: false };
+  noteSession = session;
+  const key = noteKey(session.id);
+  document.querySelector('#workspace-note-title').textContent = `Note for ${workspace.name}`;
+  noteInput.value = '';
+  noteInput.readOnly = true;
+  saveNote.disabled = true;
+  showNoteStatus('Loading note…');
+  noteDialog.showModal();
+  noteInput.focus();
+  try {
+    const records = await chrome.storage.local.get([session.id, key]);
+    if (!noteDialog.open || noteSession !== session) return;
+    if (!records[session.id]) {
+      showNoteStatus('This workspace was deleted.', true);
+      return;
+    }
+    noteInput.value = records[key] ?? '';
+    noteInput.readOnly = false;
+    saveNote.disabled = false;
+    showNoteStatus();
+  } catch {
+    if (noteDialog.open && noteSession === session) showNoteStatus('Couldn’t load this note.', true);
+  }
+}
+
 function workspaceCard(workspace) {
   const card = make('li', 'workspace-card', '');
   card.dataset.workspaceId = workspace.id;
@@ -189,11 +233,17 @@ function workspaceCard(workspace) {
   edit.setAttribute('aria-label', `Edit ${workspace.name}`);
   edit.setAttribute('aria-haspopup', 'dialog');
   edit.addEventListener('click', () => openEditor(workspace));
+  const note = make('button', 'workspace-secondary', 'Note');
+  note.type = 'button';
+  note.setAttribute('aria-label', `Note for ${workspace.name}`);
+  note.setAttribute('aria-haspopup', 'dialog');
+  note.setAttribute('aria-controls', noteDialog.id);
+  note.addEventListener('click', () => openNote(workspace));
   const open = make('button', 'primary', 'Open all');
   open.type = 'button';
   open.setAttribute('aria-label', `Open all links in ${workspace.name}`);
   launch(open, workspace.links);
-  actions.append(edit, open);
+  actions.append(edit, note, open);
 
   const details = document.createElement('details');
   const summary = document.createElement('summary');
@@ -257,6 +307,49 @@ document.querySelector('#cancel-workspace').addEventListener('click', () => {
 editor.addEventListener('cancel', event => {
   if (save.disabled) event.preventDefault();
 });
+cancelNote.addEventListener('click', () => noteDialog.close());
+noteDialog.addEventListener('cancel', event => {
+  if (noteSession?.saving) event.preventDefault();
+});
+noteDialog.addEventListener('close', () => {
+  if (noteDialog.open || !noteSession) return;
+  const id = CSS.escape(noteSession.id);
+  const trigger = list.querySelector(`[data-workspace-id="${id}"] [aria-controls="${noteDialog.id}"]`);
+  (trigger ?? document.querySelector('#new-workspace')).focus({ preventScroll: true });
+  noteSession = undefined;
+});
+noteForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (saveNote.disabled || !noteSession) return;
+  const session = noteSession;
+  const text = noteInput.value;
+  session.saving = true;
+  saveNote.disabled = true;
+  cancelNote.disabled = true;
+  noteInput.readOnly = true;
+  showNoteStatus('Saving note…');
+  let workspaceExists = true;
+  try {
+    const records = await chrome.storage.local.get(session.id);
+    workspaceExists = Boolean(records[session.id]);
+    if (!workspaceExists) {
+      showNoteStatus('This workspace was deleted.', true);
+      return;
+    }
+    const key = noteKey(session.id);
+    if (text.trim()) await chrome.storage.local.set({ [key]: text });
+    else await chrome.storage.local.remove(key);
+    noteDialog.close();
+  } catch {
+    showNoteStatus('Couldn’t save this note. Try again.', true);
+  } finally {
+    session.saving = false;
+    cancelNote.disabled = false;
+    saveNote.disabled = !workspaceExists;
+    noteInput.readOnly = !workspaceExists;
+    if (noteDialog.open) (workspaceExists ? noteInput : cancelNote).focus();
+  }
+});
 remove.addEventListener('click', () => {
   if (!editing || save.disabled) return;
   deleting = editing;
@@ -276,7 +369,7 @@ document.querySelector('#workspace-delete-form').addEventListener('submit', asyn
   confirmDelete.disabled = true;
   deleteError.hidden = true;
   try {
-    await chrome.storage.local.remove(deleting.id);
+    await chrome.storage.local.remove([deleting.id, noteKey(deleting.id)]);
     deleteDialog.close();
     editor.close();
     await refreshWorkspaces();
